@@ -1,0 +1,444 @@
+*** NetSuite Integration for WooCommerce Changelog ***
+2026-12-21 - version 2.6.3
+Fix — When "Auto-generate invoice" could not create an invoice, the Logs tab now says why. Four situations ended the attempt without a word: the order had no NetSuite sales order yet, the order was not eligible to sync, an add-on stopped it, or a SOAP store had no NetSuite customer for it. On one store ten orders were retried for three days against an order that had never reached NetSuite, and nothing in the log said so.
+New — Refunds can now be sent to NetSuite as a Credit Memo instead of a Return Authorization, chosen per store in Order settings. A Credit Memo posts the credit against the invoice and, where the invoice was already paid, a Customer Refund pays the money back.
+New — A partial refund now returns only the lines it covers, rather than raising a return for the whole order.
+New — The Logs tab has a "Keep logs for" setting. Logs older than the window are removed automatically each day, so the log tables stop growing without limit; the default is 60 days, and "keep everything" is still available.
+Update — The Logs tab loads faster on stores with a long sync history. The log tables had no indexes, so every visit searched them end to end.
+Fix — A customer deposit that NetSuite refused is now recorded in the Logs tab. On most hosts the failure was not logged at all, so an order showed as fully synced while its deposit did not exist in NetSuite.
+Fix — The NetSuite field used for SKU matching is now restricted to a valid field id. A value containing anything else was passed through to the product query. "Field ID: custitem_x", as NetSuite's own screens present it, is now accepted here as it already was elsewhere.
+Fix — A customer deposit is no longer attempted for an order that was deleted while the sync was queued.
+Fix — When a refund could not be matched to a line on the NetSuite invoice, the credit raised in NetSuite was smaller than the refund in WooCommerce and nothing said so. The refund log now names the lines that could not be matched.
+Fix — Product imports no longer create duplicate products. A full catalogue import took longer than the gap between scheduled runs, so a second import started while the first was still working and both created the same items.
+Fix — A product import that cannot finish in one go now continues in the background instead of being stopped by the host's time limit. On a large catalogue the import could previously never complete: each attempt ran out of time and the retry began again from the start.
+Fix — A state or province that does not match the list for its country is now left off the record instead of being sent. NetSuite refuses a whole customer or order when it cannot match the state, so one bad value — from a CSV import or an edited order — could stop that order syncing. A full state name such as "California" is converted to its code rather than dropped.
+Update — Inventory and price syncs start much faster on large catalogues. Building the list of products to sync made one database query per product; it now makes one per five hundred.
+Fix — Sync log files written to your uploads folder now carry an unguessable name. They were protected by an .htaccess rule, which Apache honours but nginx ignores, so on some hosts a file holding customer names and addresses could be fetched directly by anyone who guessed its address.
+Fix — When NetSuite refuses a refund, the log now shows NetSuite's own reason instead of a guess. A mandatory field on your Return Authorization form, for example, is now named.
+Fix — Uninstalling the plugin now removes the NetSuite ids it stored on your orders. On stores using High-Performance Order Storage those ids were left behind in the database.
+Fix — A refund made up only of tax, or only of lines the plugin was configured to leave off, is now reported as such instead of failing without explanation.
+
+2026-12-16 - version 2.6.2
+Fix — A connector address saved with http:// is now always used over https://, so the store's connector key is never sent unencrypted. On a host whose redirect to HTTPS was broken, every request failed and Setup did not offer OAuth 2.0.
+Update — On a store signed in with OAuth 2.0, Test connection and Save on the TBA form now ask you to confirm the switch back to TBA first.
+Fix — A store whose OAuth 2.0 certificate stopped working can switch back to token-based keys from Setup.
+Fix — Uninstalling the plugin on a staging copy of a live store no longer disconnects the live store.
+Update — The SOAP notice now says plainly why to move to the REST connection (OAuth 2.0 sign-in; NetSuite is phasing out SOAP) and links to support. OAuth 2.0 is offered only on REST.
+New — Sign in to NetSuite with OAuth 2.0 (machine-to-machine). The connector service then stores no NetSuite login for your store: your site keeps a private key, your NetSuite administrator uploads the matching certificate once (valid up to two years, revocable in NetSuite at any time), and each sync uses a NetSuite token that expires within an hour. Choose it under Setup › Sign-in method. Renewing the certificate or mistyping an ID never breaks a working connection: the new certificate is used only once NetSuite accepts it. Token-based authentication keeps working as before.
+New — Setup › Your data shows plainly what is stored where, and lets an administrator get a new connector key or delete the connection, which removes the store's registration and NetSuite login from the connector service. The OAuth 2.0 certificate stays on the site, so reconnecting is one click. Deleting the plugin removes everything.
+Update — The Setup page is arranged around one choice: how the store signs in to NetSuite. It shows the connection state at the top and only the chosen method's form, so a store on OAuth 2.0 no longer sees empty TBA fields marked as errors. Once connected with OAuth 2.0, a short summary replaces the setup steps.
+Fix — The "Connected" badge in the sidebar and on the dashboard was always shown, even when the store was not connected. It now shows the live state: connected, not connected, or connector unreachable.
+Fix — In SOAP mode, the settings screen and Export received the NetSuite keys and secrets unmasked, and the settings screen is open to Shop Managers. They are now masked everywhere, and saving the screen without retyping them keeps the stored values.
+Fix — The setup wizard said "Nothing leaves your server" and the Setup page said credentials were never transmitted anywhere except NetSuite. In REST API mode both were wrong: credentials go to the Techmarbles connector service. Both now say exactly where credentials are kept.
+Fix — Shop Managers opening the plugin were sent to the setup wizard every time, as if NetSuite were not connected, and could not finish it. They now go straight to the dashboard; the wizard is for administrators.
+Fix — On larger stores, pulling refunds from NetSuite stopped working entirely. The integration asked the connector about every synced order in one request, and past roughly 900 orders that request grew longer than web servers accept — it was rejected before it arrived, and the Logs tab showed "connector request failed" with a page of HTML in it. Because the number of orders only grows, it never recovered on its own. Orders are now asked about in batches, so refunds created in NetSuite come back into WooCommerce however many orders the store has. If one batch fails, the rest are still checked and the log names the orders that were missed.
+Fix — When a customer deposit was refused by NetSuite, the order still reported a clean sync and the failure was recorded nowhere you could see it. The most common cause is the integration's NetSuite role missing the "Transactions -> Customer Deposit" permission, which is quick to fix once you know. The reason NetSuite gave is now written against the order in the Logs tab.
+Fix — Customers created by anything other than WooCommerce's own registration form were never sent to NetSuite. B2B sub-account plugins, membership plugins, CSV imports and accounts created through WP-CLI or the REST API all add users directly, and the integration only listened for accounts created inside wp-admin. Those customers were skipped with nothing written to the Logs tab, so it looked as though the sync had stopped working. Every newly registered user is now queued, whatever created it, and the "Sync these user roles" setting still decides which ones are actually sent.
+Fix — A customer sync that happened while a NetSuite customer import was running was dropped and never tried again. The integration deliberately pauses sending customers up to NetSuite while an import is bringing them down, so the same record does not bounce between the two systems — but a customer who registered, or whose profile was saved, inside that window was simply lost, with nothing in the Logs tab to show for it. On a store importing every few minutes that window was open most of the time, so saving a customer in wp-admin often did nothing at all. These syncs are now retried once the import finishes, and the postponement is recorded in the Logs tab.
+Fix — On sites using SOAP, leaving "Sync these user roles" empty stopped every customer syncing, and the only clue was a log entry asking you to select a role in a setting you had never been told was required. An empty selection now means no restriction, matching how the connector has always behaved. Two other customer sync failures that previously produced no log entry at all — a user with no role, and a customer whose details could not be assembled — are now recorded with the reason.
+Fix — Clearing the NetSuite ID from a single product did not take effect. The integration remembered the old ID against the product's SKU for up to a week, and on sites with persistent caching (Redis, Memcached) kept sending that ID to NetSuite regardless. This mattered most after inactivating an item in NetSuite and re-creating it under the same SKU: orders carried on referencing the inactive item and failed. The product's own record now decides, so clearing its NetSuite ID takes effect on the next order.
+Update — The NetSuite internal ID of a customer deposit is now stored on the WooCommerce order, so it can be looked up later instead of only appearing in the log.
+
+2026-11-13 - version 2.6.1
+Fix — Orders containing a product bundle sent the bundle's components to NetSuite as separate lines, on top of the kit line itself. NetSuite holds those components inside the kit already, so the stock came off them twice. The kit line is now sent on its own. Where the bundle prices its components individually, their amounts are added to the kit line, so the NetSuite order still totals the same as the WooCommerce one. Requires WooCommerce Product Bundles; other bundle plugins can hook the new tm_netsuite_skip_order_line filter.
+New — Two actions for add-ons working with imported products: tm_ns_after_product_sync fires once each product has been imported and its NetSuite ID stored, and the tm_ns_before_product_sync filter allows the NetSuite data to be adjusted before it is written. Both fire for simple products, matrix parents and variations alike.
+Fix — "Inventory Sync matched 0 of N WooCommerce SKUs" told merchants to go and check their SKU mapping field even when prices for the very same items had just matched using that field, which meant the mapping was demonstrably right. When that happens the message now says so and names what actually differs for stock: the locations queried, the item types selected and the quantity field used.
+Fix — When the direct inventory, product or customer fetch failed and the sync fell back to the callback method, the reason for the first failure was not recorded anywhere. The log said the cause appeared in the entry before it, when no such entry existed. The reason is now included in the fallback's own log entry.
+Fix — Connector errors on the Logs screen named no endpoint, so entries like "Server returned 500" gave no clue which call had failed. The request path is now part of the log entry.
+Fix — "Test connection" and "Save Changes" failed with "NetSuite credentials invalid: Invalid login attempt" on sites whose credentials were already saved and working. For security, 2.6.0 stopped sending your NetSuite secrets to the browser and showed them masked (abcd********wxyz) instead. The Settings page then submitted those masked placeholders back as if they were the real values, so NetSuite was asked to authenticate a key that did not exist and refused it. Order and product syncs were never affected — they use the credentials held by the connector and kept working throughout. Any field you have not retyped is now left untouched, and the test checks the credentials actually in use.
+Fix — An order could create a second NetSuite customer for a buyer who was already linked to one. WordPress works out the NetSuite customer from the user's own record, then a past guest checkout with the same email, then another WordPress account with that email — but it only sent the first of those to the connector. When the link came from either of the other two, the connector was given nothing, fell back to searching NetSuite by email and company, and created a duplicate when those did not match. The resolved ID is now sent, so an existing link is always used.
+New — Add-ons can now stop a customer being sent to NetSuite in REST mode. The tm_ns_customer_sync_status_check filter has always been honoured in SOAP mode but was ignored over REST, so sites that map every buyer onto one NetSuite customer kept getting a separate customer created on registration and on every profile update.
+
+2026-10-16 - version 2.6.0
+Update - Sync Group item NetSuite to woo.
+Fix - Country sync issue.
+
+2026-10-05 - version 2.5.9
+Fix — "Remove NetSuite IDs" left the WooCommerce object cache untouched, so on sites with persistent caching (Redis, Memcached) the IDs it had just deleted kept being served from cache and the sync still treated every product as linked. The affected products' caches are now cleared along with the data.
+Update — Marketplace code-standard compliance: the two product-meta queries behind "Remove NetSuite IDs" use literal placeholders instead of a generated placeholder string, and every production error_log()/trigger_error() call carries the justification the Quality Insights Toolkit asks for.
+New — A card at the foot of the settings sidebar points merchants who also sell on Shopify to our Shopify NetSuite integration.
+New — Add-ons can now act on an order the moment it reaches NetSuite in REST mode: the new tmwni_after_order_sync action carries the WooCommerce order ID, the NetSuite internal ID, the record type and the connector's response. Previously only the legacy SOAP path fired such a hook, so REST-mode add-ons had nothing to attach to.
+New — Order lines sent over REST now run their SKU through the tm_netsuite_order_item_search_sku filter, the same one the SOAP path uses, so an add-on that matches NetSuite items on a parent or supplier SKU behaves identically in both modes.
+New — The Plugins screen now carries the links a merchant actually needs: Settings beside Deactivate, and View details, Website, Support, Email us and Book a call beneath. View details opens the usual WordPress panel with the plugin's description and its full changelog, which was previously unavailable because the plugin is not distributed through wordpress.org.
+Update — The connector API client now exposes the HTTP status of its last response (last_http_code), so add-ons can tell a retryable 429/5xx from a permanent 4xx.
+Update — Downloaded request/response files from the Logs screen are easier to read. Each now opens with what matters when debugging: the operation, the WooCommerce order or customer ID, whether it succeeded, and the exact NetSuite error message when it did not. Nested JSON that arrived as a single string is expanded, and stack traces or HTML error pages are split into lines instead of one long escaped string.
+Fix — In REST mode the Logs screen downloaded request and response files under an .xml name even though their contents are JSON, which made them awkward to open and read. Downloads now carry the file's real name and extension (.json for REST, .xml for SOAP).
+New — Matrix items import as real WooCommerce variable products. With Matrix items set to "Both parent and variations", the NetSuite parent becomes a variable product, its matrix options (Size, Colour, and so on — whatever the account defines) become global attributes with their NetSuite value names as terms, and each NetSuite variation becomes a variation of that product, matched to its parent by NetSuite internal ID. Parents and variations already imported as simple products by earlier versions are converted in place, keeping their IDs. "Parent item only" and "Variations only" continue to import them as separate simple products.
+Fix — Stock sync failed outright ("Failed to parse SQL") when the Inventory Sync Field setting was empty: the query was built with no quantity column at all. An empty setting now means the default, Quantity On Hand.
+Fix — Selecting only "Matrix item" under Item types to sync also imported every plain inventory item. With no other type ticked, the list fell back to Inventory, and the matrix setting was applied as a filter on top of that rather than as a selection of its own. Plain items and matrix items are now chosen independently: tick the plain types you want, tick Matrix item for matrix items, or both.
+Fix — "Import products now" ignored any setting changed on the screen but not yet saved, and ran with the previously saved settings instead — despite describing itself as using "the settings above". Changing a setting and importing straight away therefore appeared to have no effect. Unsaved changes are now saved before the import starts.
+Update — Matrix (variation) items are now chosen alongside the other item types. "Matrix item" joins Inventory, Assembly and Kit under Item types to sync; leave it unselected and no matrix item is imported at all, which was not previously possible. Select it and a "Matrix items" setting appears beneath, choosing whether to bring in the parent item, the individual variations, or both. Existing sites are unaffected until they change the setting.
+
+2026-08-11 - version 2.5.8
+Fix — Product Import no longer brings in items marked inactive in NetSuite. An item deactivated in NetSuite kept creating and updating its product on the website, because the import never looked at that flag. Inactive items are now always skipped.
+Add — Product Import can now bring in matrix variations as individual products instead of the matrix parent. A new "Matrix items" setting on the Product Import screen chooses between the parent item, the variations, or both. Previously only the parent was imported — which suits merchants selling a variable product, but leaves the price and stock empty for merchants whose matrix holds those on the variations. The default is unchanged, so existing sites keep importing parents until they choose otherwise. Note that variations import as separate products, not as options of a single product.
+Fix — The "Sync to NetSuite" entry could disappear from the order screen's Order actions dropdown on sites that customise that list. It was added at the default point in the sequence, so a theme or plugin that rebuilds the list rather than adding to it removed it — leaving no way to re-sync an order by hand and nothing to explain why. It is now added last, after every other customisation has run.
+Fix — A throttled connector response no longer surfaces as a failed sync. A "429 Too many requests" means the request was turned away before anything was done, so nothing was created or changed — but the plugin reported it as an error and abandoned the run. It now waits for the period the server asks for and retries, up to three attempts, and only reports a failure if it is still being turned away after that.
+Add — Products that exist in NetSuite but were never imported are now linked automatically. The NetSuite internal ID was only ever saved by Product Import, and by order sync in SOAP mode — so an item created by hand in NetSuite could sync its stock and price indefinitely while WooCommerce still showed no NetSuite ID for it, and every order containing it had to search NetSuite by SKU again. REST order sync now saves the ID the connector resolved, and inventory/price sync saves the ID of every item it matched. Links already recorded are never overwritten.
+Fix — Product Import and Customer Import no longer fail on sites behind a firewall, CDN or password protection. Both imports worked by having the connector send the NetSuite data into WordPress, which needs an incoming request to reach the site — exactly what a staging-site password prompt or a security layer blocks, producing "blocked by a firewall or CDN (HTTP 401)" on a site whose settings were entirely correct. WordPress now fetches the records itself, one page at a time, so the traffic is outbound only and nothing has to be allowlisted. This is the same change already made for inventory and price sync. The previous method is still used automatically if the direct fetch is unavailable, so nothing breaks while a site is mid-upgrade.
+Fix — REST mode: the price sent to NetSuite for each order line is now the price actually charged on that line. The plugin sent the product's current catalogue price instead, so for a customer on a discounted or wholesale price the line rate contradicted its amount — NetSuite showed impossible arithmetic such as Qty 1 x Rate 499.99 = Amount 288.00. The rate is now derived from the line's own subtotal, so rate x quantity always equals the amount. Merchants who had turned "send line rate" off because of this can switch it back on.
+Fix — SOAP mode: price sync returned no prices on accounts that do not use quantity pricing, the same defect already fixed for REST mode — the query required a price quantity of exactly 1 while those accounts store the base price at quantity 0. The price for the lowest quantity break is now used.
+Fix — SOAP mode: a NetSuite item found by search during order sync was stored under an internal key only, not the one the rest of the plugin reads. Refunds, the REST order payload and product sync all look up the standard product meta, so an item first resolved this way was invisible to them and had to be searched for in NetSuite again on every subsequent operation. The link is now stored under that standard key everywhere. Products linked by older versions are still recognised, and are moved to the standard key the next time they sync.
+Fix — REST mode: addresses no longer repeat the same line twice, and the shipping phone number is now sent. Where a merchant puts the company name into the name fields as well — common for trade accounts — NetSuite showed it on both the attention and addressee lines ("ACME LTD, ACME LTD") above the street. The duplicate is now omitted, while a genuinely different contact name is still kept alongside the company. WooCommerce's separate shipping phone was also never transmitted, so NetSuite addresses carried no contact number; both billing and shipping phones now reach the address record.
+Fix — Price sync returned no prices on accounts that do not use quantity pricing. The NetSuite query required a price quantity of exactly 1, but NetSuite stores the base price at quantity 0 on those accounts — the item record's first price column is headed "QTY 0" — so every row was excluded. The query succeeded and returned nothing: stock synced correctly, prices silently did not, and no error was recorded. The price for the lowest quantity break is now used, which is the standard price whether or not quantity pricing is in use.
+Fix — Inventory sync could report "Updated 0" even though stock had been written correctly. When price sync was switched on, the stock update deliberately left the counting to the price update so each product counted once — but if the price query returned nothing (a price level with no matching rows, for instance) the price step never ran, so nothing was counted at all. Stock was correct while the screen reported a completely unsuccessful sync. Products are now counted whenever they are updated, still only once each.
+Fix — REST mode: the company name is now written to the NetSuite customer address. It was only used as a fallback when the customer had no first or last name, so any order carrying both a name and a company — effectively every B2B order — reached NetSuite with the company missing from the address, and the "attention" line was never set at all. Addresses now match SOAP mode: with a company the address is addressed to the company and attentioned to the person; without one, both carry the person's name.
+Fix — REST mode: an order that reached NetSuite is no longer reported as failed when the connection dropped before the reply arrived. A timeout means WordPress stopped waiting, not that NetSuite stopped working — the order was frequently created anyway, leaving a "failed" log entry for a record sitting in NetSuite and tempting someone to re-enter it by hand. Orders carry a deterministic reference, so before logging a failure the plugin now asks NetSuite whether the order is there; if it is, the ID is stored and the sync is recorded as successful, noting that the result was confirmed after the fact.
+Fix — REST mode: saving the Settings screen with only some NetSuite fields filled in no longer overwrites the stored credentials with blanks. All six fields are sent together, so a partly-filled form previously replaced the missing ones with empty values on the connector — reachable in practice whenever the screen had failed to load the credentials and someone re-typed a single field. The save is now refused, naming the empty fields, and the stored credentials are left untouched.
+Fix — REST mode: the NetSuite credential fields could appear empty on the Settings screen, most often after switching tabs or reloading several times, making it look as though the credentials had been deleted. They had not — in REST mode they are held by the connector, and WordPress deliberately stores nothing. The screen loads them from the connector, and any failure of that one request (a network blip, or the connector's own rate limit) was silently treated as "no credentials configured", so the form fell back to WordPress's empty copy and rendered blank. A failed lookup is now reported as such and the form is left alone, the connector's request allowance is far higher and counted per site rather than per IP address, and a failed lookup is no longer cached for an hour afterwards.
+Fix — REST mode: "Skip when updating" had no effect on customer rules. WordPress decided whether a customer was being created or updated before sending, using only the NetSuite ID it had stored locally — but a customer it has never synced can already exist in NetSuite and be matched there by email or company name. Those are updates WordPress had no way to predict, so flagged fields were sent anyway and overwrote the NetSuite values on every subsequent order. The decision now happens where the answer is actually known: the flagged fields are removed once the customer has been matched to an existing record. Rules still apply when a customer is genuinely created, and unflagged rules are unaffected.
+Fix — Manual inventory/price sync could stall part-way and never resume (commonly around the first batch, e.g. "50 of 339"). The whole catalogue was queued as a single background job, so every product had to be processed inside one PHP request; on larger catalogues — and especially in SOAP mode, where each batch is a separate NetSuite search — the request hit the server's execution time limit and was killed. The job had already been claimed, so nothing re-queued and the sync sat at a fixed percentage indefinitely. Batches are now queued individually, so the sync checkpoints between them and continues in the next request.
+Fix — SOAP mode, Product Import: the "Filter by NetSuite field" setting was ignored. The field was included in the query's SELECT list but never in its WHERE clause, so every item was imported regardless of whether the checkbox was ticked — merchants using it to control which products reach WooCommerce got their whole catalogue. The filter is now applied, matching REST mode's behaviour. REST mode was unaffected, and Customer Import already applied its equivalent filter correctly.
+Fix — Settings fields added by an add-on could not be saved. Add-ons inject their own fields through the tm_ns_after_*_settings hooks, and those inputs sit outside the settings screen's own state — so editing one never enabled a Save button, and on tabs where the owning section wasn't on screen there was no button that would have saved them at all. Each add-on block now carries its own Save button, on the Customer, Inventory and Order settings screens alike. Only the add-on's own fields are sent, so saving them cannot disturb any other setting.
+Update — REST mode: an order line whose product has no matching NetSuite item no longer blocks the whole order. The order is now created from the lines that could be matched, and the skipped items are recorded against the order in the NetSuite API Logs. Note the NetSuite order total will not match the WooCommerce total while any line is missing, so the log entry names each skipped product — link them in NetSuite and re-sync the order to correct it. Orders where no line at all can be matched still fail, as before. Merchants who would rather an order fail than post with missing lines can set `ns_order_strict_item_matching` to restore the previous behaviour.
+Fix — REST mode: inventory and price sync.
+Fix — Conditional mapping: "Skip when updating" now suppresses the NetSuite field itself rather than only its own rule. Rules all write into one field map, so a second rule targeting the same field without the flag put the value straight back and the toggle appeared to do nothing. Applies to both order and customer rules, in REST and SOAP mode.
+
+2026-07-31 - version 2.5.7
+Add — Number/Decimal/Currency mapping type
+Fix — Date/time conditional-mapping conversion
+Fix — REST mode: when an order sync fails after the customer step already succeeded, the resolved NetSuite customer/contact ID is now saved immediately instead of only on full order success — prevents retries from re-searching for the customer from scratch and potentially creating a duplicate.
+Fix — REST mode: order sync now allows up to 60 seconds (was 30s) since it chains a customer resolution and an order create/update into one request; long syncs no longer time out prematurely.
+Fix — REST mode: order tracking sync now writes the shipping courier and pickup date back to WooCommerce (previously only the tracking number was written), marks the order as picked up so tracking displays correctly, and sends the tracking notification email — bringing it to parity with SOAP mode.
+Update — REST mode: removed the hardcoded connector API key from the plugin's source; requests are now authorized entirely by the per-site key issued when NetSuite credentials are connected, matching the connector server's updated access model.
+Fix — Corrected the plugin's Text Domain header (was not a valid WordPress.org-formatted slug) and added the missing License/License URI header fields.
+Update — Bumped Stable tag/Tested up to in readme.txt to reflect the current WordPress version, and cleaned up ~230 code-standards findings (unescaped debug output, direct file/cURL calls instead of WordPress APIs, missing nonce-verification annotations) against WordPress.org's official plugin review ruleset.
+Fix — REST mode: orders placed by users whose role isn't selected in Customer Settings' role list are now correctly skipped from sync, instead of being queued and failing with "Please enter value(s) for: Customer ID." — this role check was applied for SOAP mode's order flow but was never carried over when REST mode was introduced.
+Add — Introduced a PHPUnit test suite (`tests/`, run via `composer test`) covering the plugin's core data-mapping logic (country code mapping, meta value normalization, cron frequency mapping).
+Fix — REST mode: order-line item lookup now honors the Inventory Settings "SKU mapping field" choice (UPC Code, Display Name/Code, Vendor Name/Code, or a custom field) — previously the connector always matched against Item Name/Number regardless of this setting, so orders failed with "No order lines could be mapped to NetSuite items" for any account not using the default mapping.
+Fix — SOAP mode, conditional mapping: three custom-field types never reached NetSuite. A "Record reference" rule sent internalId="Array" (the whole field definition was passed instead of its value); Multi-select values after the first kept the comma separator's leading space so NetSuite could not match them; and a "Number / Decimal / Currency" custom field was written as a plain record property instead of a DoubleCustomFieldRef, so SOAP dropped it silently. REST mode was unaffected and is unchanged.
+Fix — Import/Export: customer conditional-mapping rules are now included. Only the order rules were ever exported, so an exported file contained no customer rules and importing it produced a site with those rules missing — the same gap also hid them from anything else reading the customer tab wholesale.
+Fix — Conditional mapping: the NetSuite field picker now offers Cash Sale fields when the order record type is Cash Sale (previously it always listed Sales Order fields, so Cash Sale-only fields such as undepFunds, account and paymentOption could never be selected).
+Fix — Conditional mapping: a saved field value that is not in the currently loaded option list is now displayed and remains selectable instead of rendering as an empty picker — an existing rule no longer looks blank (and can no longer be overwritten by accident) when the value comes from a different record type or plugin version.
+Add — Conditional mapping safety net: whenever a save would leave fewer rules than are currently stored, the previous rule set is first copied to "{type}_cm_options_backup" and can be restored with TMWNI_Settings::restore_conditional_mapping_backup( 'order' | 'customer' ). Mapping rules are hand-built configuration, so no save path can now lose them irrecoverably.
+Fix — SOAP mode: order billing/shipping addresses sent WooCommerce's two-letter country code (e.g. "US") instead of NetSuite's SOAP country value ("_unitedStates"), so NetSuite could not resolve a tax nexus for the order. On accounts that rely on NetSuite deriving the tax code, this failed the sync with "Please enter value(s) for: Tax Code" — the same orders synced fine in REST mode. Order addresses now use the same validated country mapping customer addresses already used.
+Fix — Automatic product/inventory/customer sync schedules were being torn down and re-created "1 minute from now" on every page load whenever any one of the three catalog syncs was disabled (its cleanup ran unconditionally instead of only on the enabled→disabled transition, wiping the shared schedule state). On an active site the recurring syncs therefore never actually fired. All three cleanup paths now only run on a real transition, so schedules stay put and fire on their configured interval.
+Update — Security: upgraded the admin UI's react-router dependency to 7.18.2, clearing the npm-audit advisories (open redirect, XSS, constructor injection) flagged against < 7.18.0; also renamed an onboarding localStorage constant that a secret scanner false-flagged (stored value unchanged, so existing "skip onboarding" flags still apply).
+Update — Declared compatibility with WooCommerce 11 ("WC tested up to: 11.0" — QIT's full test battery ran against WooCommerce 11.0.0), and removed the hand-maintained "Woo:" product header per QIT guidance (the Marketplace deployment process injects it automatically).
+Fix — PHP 8.1+ compatibility: all html_entity_decode() calls in the conditional-mapping matchers now pass explicit flags (the PHP default changed in 8.1), so rule matching behaves identically on PHP 8.0 through 8.4.
+Update — Passed the official WordPress.org Plugin Check (via WooCommerce QIT) error list: added direct-file-access guards across the bundled NetSuite SOAP toolkit, escaped re-thrown exception messages, WordPress-native filesystem/random functions where applicable, fixed the readme donate link/tags/short description, and dropped development files (tests, phpunit config, toolkit samples) from the distributed build.
+Fix — Conditional mapping: removing every rule and saving now works — an empty rule set was rejected as "Missing required parameters", so the last rule could never be deleted.
+Fix — Inventory/Price sync: when NetSuite matches none of the WooCommerce SKUs, the sync now logs exactly that (with the mapping field it compared against) instead of silently finishing at 100% with "Updated 0".
+Fix — REST mode: "Also create a contact record" now runs on customer updates too. The update path skipped contact handling entirely, so every profile update logged a "Contact Search failed" even though the customer itself updated successfully. Contacts that were never applicable (person customers, which have no NetSuite contact) are also no longer reported as failures.
+Fix — Customer profile updates now reach NetSuite. A "already queued" marker was held for 15 minutes and never cleared once the sync ran, so any profile update within 15 minutes of a customer's previous sync was silently dropped before it was ever queued — customers were created correctly but subsequent edits never synced. The marker is now released as soon as the queued sync starts. Affects both REST and SOAP modes.
+Fix — REST mode: standalone customer sync (registration, profile updates, order-triggered customer creation) now honors Customer Settings' "Sync these user roles" allow-list — previously only SOAP mode enforced it, so users with unselected roles were still synced to NetSuite; skipped users are now logged with the reason.
+
+2026-07-29 - version 2.5.6
+* Add - The plugin now supports NetSuite's REST API as an alternative to SOAP. If you don't have the NetSuite addon installed, the plugin connects to NetSuite through our REST API connector instead.
+* Add - Conditional mapping: new "Number / Decimal / Currency" field type, so NetSuite Number, Decimal, and Currency custom fields can be mapped correctly instead of being sent as text (which NetSuite rejects on those field types).
+* Fix - Conditional mapping: "Date / time" fields now correctly convert WooCommerce's date value (e.g. `30/07/2026`) into the format NetSuite expects (e.g. `2026-07-30`), instead of forwarding the original string unconverted.
+* Fix - REST mode: Payment Method sync to NetSuite Sales Orders now resolves correctly across NetSuite accounts — handles the field being renamed between SOAP (`paymentMethod`) and REST (`paymentOption`), a connector request header that was silently dropping the value, and per-account differences in how payment method records are referenced.
+
+2026-06-08 - version 2.0.5
+* Fix - Order sync: recover existing NetSuite internal id on `DUP_RCRD` via deterministic `externalId`; persist order id immediately after add to prevent duplicate SalesOrders on retry.
+* Fix - Price/inventory sync: correct price-level ID validation (`ctype_digit` on string ids); make currency filter optional so single-currency NetSuite accounts without a `currency` table can sync prices.
+* Fix - Customer/order addresses: validate WooCommerce → NetSuite country mapping against the bundled WSDL Country enum; omit invalid countries and log instead of aborting the whole sync.
+* Update - NetSuite country code map (`NS_NETSUITE_COUNTRY`) aligned with current WSDL values.
+
+2026-06-05 - version 2.0.4
+* Update - Hourly order reconciliation (`tmwni_recurring_order_reconcile`) now only re-queues unsynced orders **created in the last 2 hours** (configurable via `max_age_hours` or `tm_netsuite_reconcile_max_age_hours` filter; use `0` for no time limit).
+
+2026-05-30 - version 2.0.3
+* Fix - Contact record creation and updates for registered and guest customers.
+* Fix - Order conditional mapping: WooCommerce field catalog and SalesOrder field application on sync.
+
+2026-05-29 - version 2.0.2
+* Add - Order Settings (Line items): **Custom Price Level** option (internal id `-1`) in the price level dropdown for order sync.
+* Add - Order Settings (Line items): **Send Tax Amount from WooCommerce** toggle (`send_tax_item_from_wc_enable`); when enabled, each NetSuite line item receives `tax1Amt` from the WooCommerce line `total_tax`.
+
+2026-05-27 - version 2.0.1
+* Fix - Legacy `?inventory_sync=1`, `?product_sync=1`, `?customer_sync=1`, and `?refund_order=1` URL triggers now require `manage_woocommerce`, admin context, and a valid `_wpnonce` (prevents unauthenticated NetSuite abuse; aligns with WooCommerce QIT security expectations).
+* Fix - Cancelled, Refunded, Failed, and Trashed WooCommerce orders are no longer queued or sent to NetSuite (auto-sync, background queue, and manual resubmit).
+* Fix - Hardened download_xml REST endpoint against directory traversal.
+
+2026-05-22 - version 2.0
+* Update - Major release: refactored plugin bootstrap, loader, settings, and REST API for maintainability and WooCommerce HPOS compatibility
+* Update - Redesigned admin UI (React): onboarding defaults, single-menu navigation, dashboard, logs, import/export, and per-section save on settings tabs.
+* Update - Action Scheduler is the preferred queue for recurring catalog sync (products, customers, inventory) when available.
+* Update - SOAP request logging: sensitive-field redaction, daily log folders, and file size rotation.
+* Add - RuleBuilder for order/customer conditional mapping (IF/THEN rules with legacy option format preserved).
+
+2026-05-18 - version 1.8.2
+* Update - Improved admin UI with React for dashboard, settings, logs, import/export, and help & support.
+
+2026-04-23 - version 1.8.1
+* Update - Improved inventory query coverage for AssemblyItem records by combining inventory and assembly location datasets.
+
+2026-04-07 - version 1.8.0
+* Add - **Action Scheduler** integration: when WooCommerce’s Action Scheduler is available, recurring NetSuite jobs and single queued work (orders, customers, products) prefer AS over legacy WP-Cron / background-process hooks; avoids duplicate scheduling and aligns with WooCommerce’s queue tooling.
+
+2026-03-16 - version 1.7.9
+* Fix - Resolved an issue with company customer search.
+* Add - Integrated Zoho Chatbox for customer support.
+
+2026-03-03 - version 1.7.8
+* Fix - Fixed an issue causing duplicate orders to be created.
+* Update - Improved XML file handling to prevent sensitive data from being stored.
+* Add - Assembly Item sync support for WooCommerce.
+
+2026-02-21 - version 1.7.7
+* Fix - Fixed customer add issue.
+
+2026-02-09 - version 1.7.6
+* Update - Improved performance across autoloading, batch order processing, file I/O, and type annotations.
+* Fix - Fixed critical security issues across database queries, nonce validation, and order handling.
+
+2026-01-30 - version 1.7.5
+* Fix - Customer issue fixed.
+
+2026-01-22 - version 1.7.4
+* Add - Auto Sync Orders to NetSuite on Status Change.
+* Fix - Customer address sync issue fixed
+
+2026-01-16 - version 1.7.3
+* Fix - Customer Sync issue fixed
+
+2026-01-07 - version 1.7.2
+* Add - Implement customer sync feature from NetSuite to WooCommerce.
+* Add - New toggle to prevent updates to existing customer records in NetSuite.
+* Update - Improved handling of customer records to support sending data as a company entity.
+
+2025-07-14 - version 1.7.1
+* Add - Tax sync from WooCommerce.
+
+2025-07-07 - version 1.7.0
+* Add - Prevents fatal error if SOAP is not enabled.
+* Update - Update SOAP API version.
+* Fix - Solve inventory issue with custom field.
+
+2025-06-25 - version 1.6.9
+* Add -  Implement product sync feature from NetSuite to WooCommerce
+
+2025-05-23 - version 1.6.8
+* Add - Conditional mapping support sales order HandlingMode  feature.
+* Fix - Solve price currency issue.
+
+2025-05-03 - version 1.6.7
+* Fix - Solve coupon sync issue.
+
+2025-04-29 - version 1.6.6
+* Fix - Get price from QTY0.
+* Fix - Inventory sync issue.
+* Add - Conditional mapping support order status feature.
+
+2024-11-18 - version 1.6.5
+* Update - Customer Update issue resolved.
+
+2024-11-15 - version 1.6.4
+* Update - Update SOAP API version.
+
+2024-11-05 - version 1.6.3
+* Add - Added feature to sync inventory stock when stock is 0 in NetSuite
+
+2024-09-10 - version 1.6.2
+* Fix - Guest customer issue fixed.
+
+2024-09-09 - version 1.6.1
+* Fix - Improved efficiency and speed  for getting inventory data, reducing wait times.
+
+2024-07-02 - version 1.6.0
+* Fix - Improved efficiency and speed in syncing orders and inventory, reducing wait times.
+
+2024-04-30 - version 1.5.9
+* Fix - Conditional mapping issue.
+
+2024-04-24 - version 1.5.8
+* Add - Customer Deposit functionality added.
+* Add - Cash Sale support added.
+* Add - Invoice generation now supported.
+
+2023-09-12 - version 1.5.7
+* Fix - Revert to old version.
+
+2023-09-12 - version 1.5.6
+* Fix - solve NetSuite SDK issue.
+
+2023-09-11 - version 1.5.5
+* Update - update NetSuite SDK.
+* Add - map phone number with shipping address.
+
+2023-08-01 - version 1.5.4
+* Fix - Resolved PHP SOAP error.
+
+2023-07-31 - version 1.5.3
+* Fix - Resolved HPOS issue.
+
+2023-07-21 - version 1.5.2
+* Fix - Order Conditional mapping issue solved.
+
+2023-07-17 - version 1.5.1
+* Fix - Conditional mapping issue solved.
+* Fix - Compatibility with all woo version.
+
+2023-07-06 - version 1.5.0
+* Add - Compatibility with HPOS.
+
+2023-04-24 - version 1.4.9
+* Fix - Order queue issue.
+
+2023-04-04 - version 1.4.8
+* Update - update order address attention field.
+* Fix - Error log file permission.
+* Fix - Order item reverse issue.
+
+
+2023-03-10 - version 1.4.7
+* Update - update the inventory filters.
+
+2023-03-01 - version 1.4.6
+* Fix - Save order conditional mapping issue.
+* Fix - NetSuite to woo refund.
+
+
+2023-02-14 - version 1.4.5
+* Add map tax code with order line item.
+* Add mapping validation.
+
+2023-01-24 - version 1.4.4
+* map phone number with shipping address.
+* solve attention,addressee field issue.
+* solve queue issue.
+
+2023-01-04 - version 1.4.3
+* solve the customer mapping issue.
+
+2023-01-04 - version 1.4.2
+* solve the security vulnerabilities.
+
+2022-12-20 - version 1.4.1
+* customer country,phone issues resolved.
+* mapping issue resolved
+
+2022-12-14 - version 1.4.0
+* customer address issues resolved.
+
+2022-10-19 - version 1.3.9
+* minor issues resolved.
+
+2022-08-24 - version 1.3.8
+* add new customer address without removing existing address.
+
+2022-08-09 - version 1.3.7
+* on order fail send email 
+
+2022-08-02 - version 1.3.6
+* update price key setting
+* update customer address
+
+2022-07-01 - version 1.3.5
+* update price level setting
+* Show user custom field to admin
+
+2022-06-29 - version 1.3.4
+* Add fiters for price
+
+2022-06-24 - version 1.3.3
+* Delete customer internal id Functionality
+* Add fiterls for customer search
+
+2022-06-10 - version 1.3.2
+* Update fulfillment setting
+
+2022-06-08 - version 1.3.1
+* Add location feature.
+
+2022-05-31 - version 1.3.0
+* Display tracking number on customer dashboard 
+
+2022-05-25 - version 1.2.9
+* Update refund functionality.
+
+2022-05-10 - version 1.2.8
+* Add location with order items.
+
+2022-05-04 - version 1.2.7
+* Dashboard Logs Issue Resolved
+
+2022-04-04 - version 1.2.6
+* Refund Management (2-way)
+* Woo to NetSuite Refund Create
+* NetSuite to Woo Refund
+
+2022-03-30 - version 1.2.5
+* Order Tracking
+
+2022-03-02 - version 1.2.4
+* Order sync with Background Process
+
+2022-02-23 - version 1.2.3
+* Update Order Mapping
+
+2022-02-10 - version 1.2.2
+* Add actions and filters
+
+2022-02-03 - version 1.2.1
+* Update fulfillment feature
+
+2022-01-31 - version 1.2.0
+* Delete (uninstall) functionality.
+* Import export NetSuite Settings.
+
+2022-01-19 - version 1.1.9
+* Update inventory feature
+
+2022-01-06 - version 1.1.8
+* Add feature search sku with custom field
+* Add price level feature 
+
+2021-12-24 - version 1.1.7
+* update Fulfillment feature 
+
+2021-12-16 - version 1.1.6
+* Support get inventory from selected locations, 
+* Abitily to search sku with selected field
+* support get inventory from quantity on hand or quantity available
+
+2021-11-30 - version 1.1.5
+* Multisite support
+
+2021-11-29 - version 1.1.4
+* Fiters updated
+
+2021-11-16 - version 1.1.3
+* Product status feature updated
+
+2021-10-28 - version 1.1.2
+* update filters and hook for customization work
+
+2021-10-18 - version 1.1.1
+* show validation error in api logs
+
+2021-10-14 - version 1.1.0
+* Validate NetSuite Creds
+
+2021-10-01 - version 1.0.9
+* Order Billing, Shipping country sync
+
+
+2021-09-30 - version 1.0.8
+* Sync Customer Email,Phone
+
+
+2021-09-30 - version 1.0.7
+* Sync customer billing,shipping address
+
+2021-09-10 - version 1.0.6
+* Change woo tested version
+
+2021-09-10 - version 1.0.5
+* Sync KitItem, AssemblyItem, InventoryItem
+
+2021-08-26 - version 1.0.4
+* Sync item total price
+
+2021-08-13 - version 1.0.3
+* Add price level for inventory 
+
+2021-08-12 - version 1.0.2
+* Sync Kit Items Quantity and Price
+
+2021-07-27 - version 1.0.1
+* Sync Assemply Items Quantity and Price
+
+2021-06-01 - version 1.0
+* Initial release 
